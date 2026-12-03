@@ -1,0 +1,1 @@
+{"scripts":{"start":"node server.js","dev":"node --watch server.js","test":"node --test tests/triage.test.js tests/api.test.js"},"engines":{"node":">=20"},"private":true,"name":"precedent-finder-assistant","version":"1.0.0","description":"Evidence-bound case triage across active cases, resolved cases, bugs, and playbooks"}

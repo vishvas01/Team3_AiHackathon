@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Evidence-bound customer support case triage across resolved cases, active cases, engineering bugs, and troubleshooting playbooks.">
+  <title>Precedent — TSR Triage Workspace</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <svg class="svg-definitions" aria-hidden="true">
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="i-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m7 9 5 5 5-5"/></symbol>
+    <symbol id="i-archive" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="4" rx="1"/><path d="M5 9v10h14V9M9 13h6"/></symbol>
+    <symbol id="i-bug" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="12" rx="5"/><path d="M9 7V5a3 3 0 0 1 6 0v2M3 13h4M17 13h4M5 7l3 3M19 7l-3 3M5 20l3-3M19 20l-3-3M12 11v8"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 4h6a3 3 0 0 1 3 3v13a3 3 0 0 0-3-3H4V4ZM20 4h-4a3 3 0 0 0-3 3v13a3 3 0 0 1 3-3h4V4Z"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v2M16 5a3 3 0 0 1 0 6M17 14a5 5 0 0 1 4 4v2"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 4.2 2.8 18a2 2 0 0 0 1.8 3h14.8a2 2 0 0 0 1.8-3L13.7 4.2a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="m14 5 5 5M4 20l3.5-.7L19 7.8a2 2 0 0 0-2.8-2.8L4.7 16.5 4 20Z"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M19 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h6"/></symbol>
+    <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 5h16l-6 7v6l-4 2v-8L4 5Z"/></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 5h12l-2 4 2 4H5"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="m10 14 4-4M8 16l-1 1a3.5 3.5 0 0 1-5-5l3-3a3.5 3.5 0 0 1 5 0M16 8l1-1a3.5 3.5 0 0 1 5 5l-3 3a3.5 3.5 0 0 1-5 0" transform="translate(-1)"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="m12 3 8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3Z"/><path d="m8 12 2.5 2.5L16 9"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 3 1.5 5.5L19 10l-5.5 1.5L12 17l-1.5-5.5L5 10l5.5-1.5L12 3ZM19 16l.7 2.3L22 19l-2.3.7L19 22l-.7-2.3L16 19l2.3-.7L19 16Z"/></symbol>
+    <symbol id="i-thumb" viewBox="0 0 24 24"><path d="M7 11v10H3V11h4ZM7 19c3 2 7 2 10 1l2-7a2 2 0 0 0-2-2h-4l1-5a2 2 0 0 0-1-2L7 11"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+  </svg>
+
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Precedent home">
+      <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
+      <span class="brand-name">precedent<span class="brand-dot">.</span></span>
+      <span class="brand-edition">SUPPORT<br>INTELLIGENCE</span>
+    </a>
+    <nav class="top-navigation" aria-label="Workspace navigation">
+      <button class="nav-item active" type="button"><svg class="icon"><use href="#i-search"/></svg>Triage workspace</button>
+      <button class="nav-item" id="coverageButton" type="button"><svg class="icon"><use href="#i-database"/></svg>Knowledge coverage</button>
+    </nav>
+    <div class="topbar-right">
+      <span class="system-health"><span class="status-dot"></span><span id="sourceHealth">4 sources online</span></span>
+      <span class="header-divider"></span>
+      <button class="avatar" id="tsrBadge" type="button" title="Demo TSR workspace" aria-label="TSR demo workspace">AK</button>
+    </div>
+  </header>
+
+  <main class="page-shell">
+    <section class="page-heading" aria-labelledby="pageTitle">
+      <div>
+        <div class="breadcrumb">SUPPORT CONSOLE <span>/</span> CASE TRIAGE</div>
+        <h1 id="pageTitle">Find the precedent. <span>Skip the repeat.</span></h1>
+        <p>One evidence-backed view of what solved this before, what is happening now, and what to do next.</p>
+      </div>
+      <div class="heading-actions">
+        <button class="button button-ghost" id="guideButton" type="button"><svg class="icon"><use href="#i-book"/></svg>Scenario guide</button>
+        <button class="button button-ghost" id="rankingButton" type="button"><svg class="icon"><use href="#i-sliders"/></svg>How ranking works</button>
+      </div>
+    </section>
+
+    <div class="workspace">
+      <aside class="intake-column" aria-label="Case intake and extracted signals">
+        <section class="card scenario-card">
+          <div class="section-heading compact">
+            <div><span class="eyebrow">DEMO INBOX</span><h2>Incoming cases</h2></div>
+            <span class="count-badge" id="scenarioCount">4</span>
+          </div>
+          <div class="scenario-list" id="scenarioList" aria-label="Load a demo case">
+            <div class="scenario-skeleton"></div><div class="scenario-skeleton"></div><div class="scenario-skeleton"></div>
+          </div>
+        </section>
+
+        <section class="card intake-card">
+          <div class="section-heading compact">
+            <div><span class="stage-label"><span>+</span> CASE INTAKE</span><h2>New case intake</h2></div>
+            <svg class="heading-icon icon"><use href="#i-edit"/></svg>
+          </div>
+          <form id="caseForm">
+            <div class="field-row two-one">
+              <label class="field"><span>Case ID</span><input name="caseId" maxlength="64" required autocomplete="off"></label>
+              <label class="field"><span>Severity</span><select name="severity"><option value="1">Sev 1</option><option value="2">Sev 2</option><option value="3">Sev 3</option><option value="4">Sev 4</option></select></label>
+            </div>
+            <label class="field"><span>Customer</span><input name="customer" maxlength="120" autocomplete="organization"></label>
+            <label class="field statement-field"><span>Customer problem statement <span class="required-label">REQUIRED</span></span><textarea name="statement" rows="6" minlength="20" maxlength="12000" required placeholder="Paste the customer's description, including symptoms, errors, and recent changes…"></textarea><span class="field-hint">Write it in the customer’s own words. Technical terminology is not required.</span></label>
+            <div class="field-row">
+              <label class="field"><span>Product</span><select name="product"><option value="auto">Auto-detect</option><option>Gateway</option><option>Reporting</option><option>Identity</option><option>API Platform</option></select></label>
+              <label class="field"><span>Version</span><input name="version" maxlength="24" placeholder="e.g. 4.2" autocomplete="off"></label>
+            </div>
+            <details class="advanced-fields" id="advancedFields">
+              <summary><svg class="icon"><use href="#i-sliders"/></svg>Refine component & environment<svg class="icon chevron"><use href="#i-chevron"/></svg></summary>
+              <div class="advanced-content">
+                <label class="field"><span>Component</span><input name="component" maxlength="80" placeholder="Let the assistant detect this" autocomplete="off"></label>
+                <label class="field"><span>Environment</span><input name="environment" maxlength="180" placeholder="e.g. Production · 12 nodes" autocomplete="off"></label>
+              </div>
+            </details>
+            <button class="button button-primary triage-submit" id="triageButton" type="submit"><svg class="icon"><use href="#i-spark"/></svg><span>Find precedents</span><svg class="icon end-icon"><use href="#i-arrow"/></svg></button>
+            <div class="form-footnote"><span><kbd>Ctrl</kbd> + <kbd>Enter</kbd> to triage</span><span><svg class="icon"><use href="#i-shield"/></svg>No automated customer action</div>
+          </form>
+        </section>
+
+        <section class="card signals-card hidden" id="signalsPanel" aria-live="polite">
+          <div class="section-heading compact">
+            <div><span class="stage-label"><span>01</span> SIGNAL EXTRACTION</span><h2>What the assistant understood</h2></div>
+            <span class="verified-icon" title="Extraction complete"><svg class="icon"><use href="#i-check-circle"/></svg></span>
+          </div>
+          <div id="signalsContent"></div>
+          <div class="signal-tools">
+            <button class="text-button" id="editSignalsButton" type="button"><svg class="icon"><use href="#i-edit"/></svg>Edit metadata</button>
+            <button class="text-button" id="addSignalButton" type="button"><svg class="icon"><use href="#i-plus"/></svg>Add signal</button>
+          </div>
+          <form class="add-signal-form hidden" id="addSignalForm"><input name="signal" maxlength="80" placeholder="e.g. DB_POOL_EXHAUSTED" aria-label="Additional diagnostic signal"><button class="button button-small" type="submit">Add & retriage</button></form>
+        </section>
+
+        <section class="card activity-card hidden" id="activityCard">
+          <div class="section-heading compact"><div><span class="eyebrow">TSR FEEDBACK LOOP</span><h2>Workspace activity</h2></div><span class="count-badge" id="feedbackCount">0</span></div>
+          <div class="activity-list" id="activityList"></div>
+          <p class="activity-disclaimer">Logged in the triage layer only. Source systems are not changed.</p>
+        </section>
+      </aside>
+
+      <section class="results-column" aria-label="Precedent briefing and ranked matches">
+        <div class="loading-workspace" id="loadingState" aria-live="polite">
+          <div class="loading-line short"></div><div class="loading-line heading"></div><div class="loading-line"></div><div class="loading-line"></div>
+          <div class="loading-grid"><div class="loading-box"></div><div class="loading-box"></div><div class="loading-box"></div></div>
+          <p><span class="spinner"></span>Searching all support repositories…</p>
+        </div>
+        <div id="resultsWorkspace" class="hidden">
+          <section id="briefingCard" aria-live="polite"></section>
+          <section class="metrics-strip" id="metricsStrip" aria-label="Retrieval metrics"></section>
+          <section class="results-section">
+            <div class="results-heading">
+              <div><span class="stage-label"><span>02</span> MULTI-SOURCE RETRIEVAL</span><h2>Ranked precedents</h2></div>
+              <label class="flagged-toggle" title="Show or hide outdated and unverified context"><input type="checkbox" id="showFlagged" checked><span class="toggle-track"></span><span>Include flagged context</span></label>
+            </div>
+            <div class="results-tabs" id="resultTabs" role="tablist" aria-label="Filter precedent sources"></div>
+            <div class="results-container" id="resultsContainer"></div>
+          </section>
+        </div>
+        <section class="error-state card hidden" id="errorState" role="alert"><svg class="icon"><use href="#i-alert"/></svg><h2>Unable to complete triage</h2><p id="errorMessage"></p><button class="button button-primary" id="retryButton" type="button">Try again</button></section>
+      </section>
+    </div>
+    <footer class="workspace-footer"><span><svg class="icon"><use href="#i-shield"/></svg>Decision support for TSRs — every recommendation remains human-reviewed.</span><span id="datasetLabel">Representative support dataset</span></footer>
+  </main>
+
+  <dialog class="modal source-dialog" id="sourceDialog" aria-labelledby="sourceDialogTitle">
+    <div class="modal-header"><div><span class="eyebrow">DIRECT SOURCE CITATION</span><h2 id="sourceDialogTitle">Source record</h2></div><button class="icon-button" data-close-dialog="sourceDialog" aria-label="Close source record" type="button"><svg class="icon"><use href="#i-x"/></svg></button></div>
+    <div class="modal-body" id="sourceDialogContent"></div>
+  </dialog>
+
+  <dialog class="modal info-dialog" id="rankingDialog" aria-labelledby="rankingDialogTitle">
+    <div class="modal-header"><div><span class="eyebrow">TRANSPARENT BY DESIGN</span><h2 id="rankingDialogTitle">Hybrid relevance & validity ranking</h2></div><button class="icon-button" data-close-dialog="rankingDialog" aria-label="Close ranking explanation" type="button"><svg class="icon"><use href="#i-x"/></svg></button></div>
+    <div class="modal-body">
+      <p class="modal-intro">Every score is reproducible from the customer statement and source metadata. Retrieval semantics find candidates; hard guardrails prevent similarity from becoming an unsafe recommendation.</p>
+      <div class="weight-list">
+        <div><span style="--weight:40%">40</span><p><strong>Semantic symptom fit</strong><small>Primary symptom concepts, related failure concepts, and negated evidence.</small></p></div>
+        <div><span style="--weight:10%">10</span><p><strong>Lexical similarity</strong><small>TF–IDF cosine similarity across titles, symptoms, root causes, and resolutions.</small></p></div>
+        <div><span style="--weight:10%">10</span><p><strong>Error signatures</strong><small>Literal error overlap; inferred signatures receive partial credit and require log confirmation.</small></p></div>
+        <div><span style="--weight:10%">10</span><p><strong>Product / component</strong><small>Exact technical entity alignment.</small></p></div>
+        <div><span style="--weight:15%">15</span><p><strong>Version compatibility</strong><small>Exact, supported-range, unknown, or explicitly mismatched.</small></p></div>
+        <div><span style="--weight:15%">15</span><p><strong>Resolution validity</strong><small>Approved, engineering-confirmed, customer-verified, active, diagnostic, unverified, or superseded.</small></p></div>
+      </div>
+      <div class="guardrail-note"><svg class="icon"><use href="#i-shield"/></svg><div><strong>Guardrails override raw similarity</strong><p>Version mismatches are capped at 44, unverified threads at 38, diagnostic-only playbooks at 58, and explicit evidence conflicts at 34. A root cause appears only with a high-scoring, same-version, engineering-confirmed bug.</p></div></div>
+      <p class="technical-note">The default demo engine is deterministic and dependency-free for reproducible evaluation; it does not train a custom model. Synthesis uses source-grounded templates and verbatim source steps, not generated fixes.</p>
+    </div>
+  </dialog>
+
+  <dialog class="modal info-dialog" id="guideDialog" aria-labelledby="guideDialogTitle">
+    <div class="modal-header"><div><span class="eyebrow">END-TO-END WALKTHROUGH</span><h2 id="guideDialogTitle">Four scenarios. Three acceptance tests.</h2></div><button class="icon-button" data-close-dialog="guideDialog" aria-label="Close scenario guide" type="button"><svg class="icon"><use href="#i-x"/></svg></button></div>
+    <div class="modal-body" id="guideContent"></div>
+  </dialog>
+
+  <dialog class="modal info-dialog" id="coverageDialog" aria-labelledby="coverageDialogTitle">
+    <div class="modal-header"><div><span class="eyebrow">UNIFIED KNOWLEDGE & CONTEXT LAYER</span><h2 id="coverageDialogTitle">Connected knowledge coverage</h2></div><button class="icon-button" data-close-dialog="coverageDialog" aria-label="Close knowledge coverage" type="button"><svg class="icon"><use href="#i-x"/></svg></button></div>
+    <div class="modal-body" id="coverageContent"><p>Loading source coverage…</p></div>
+  </dialog>
+
+  <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
+  <script src="/app.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,2162 @@
+{
+  "datasetVersion": "support-demo-2027-12-03-v2",
+  "asOf": "2027-12-03T10:00:00Z",
+  "records": [
+    {
+      "id": "CASE-8812",
+      "type": "resolvedCase",
+      "title": "Invoice exports spin, then fail after Reporting 3.8 update",
+      "summary": "A customer's invoice and ledger exports remained on the export spinner before returning EXPORT_TIMEOUT. Host CPU and memory stayed below 40 percent.",
+      "product": "Reporting",
+      "component": "CSV Export",
+      "versions": [
+        "3.8"
+      ],
+      "status": "Closed — Resolved",
+      "resolutionStatus": "confirmed-fix",
+      "symptoms": [
+        "Export spins for about two minutes",
+        "Invoice downloads do not complete",
+        "EXPORT_TIMEOUT with normal host resources"
+      ],
+      "concepts": [
+        "export-stall",
+        "csv-export",
+        "thread-pool-starvation",
+        "timeout",
+        "resource-normal"
+      ],
+      "errorSignatures": [
+        "EXPORT_TIMEOUT",
+        "CSV_WORKER_STARVED"
+      ],
+      "rootCause": "Unbounded concurrent CSV serialization exhausted the dedicated export worker pool after the Reporting 3.8 async export change.",
+      "resolution": {
+        "summary": "The customer applied the approved concurrency cap and confirmed that invoice exports completed normally.",
+        "verifiedBy": "Customer confirmation and support log review",
+        "verifiedAt": "2027-11-18T16:20:00Z",
+        "steps": [
+          {
+            "action": "Confirm CSV worker starvation in the export log.",
+            "command": "reportingctl logs export-worker --since 30m --match CSV_WORKER_STARVED",
+            "expected": "Queued serializer jobs increase while active worker count remains at its maximum."
+          },
+          {
+            "action": "Check current export concurrency before changing it.",
+            "command": "reportingctl config get export.csv.maxConcurrent",
+            "expected": "A value above 2 on an affected Reporting 3.8 node."
+          },
+          {
+            "action": "Apply the approved temporary CSV concurrency cap.",
+            "command": "reportingctl config set export.csv.maxConcurrent=2",
+            "expected": "The export worker accepts the configuration and schedules a reload."
+          },
+          {
+            "action": "Reload only the export worker and run one test export.",
+            "command": "reportingctl reload export-worker && reportingctl export test --format csv",
+            "expected": "The test completes and EXPORT_TIMEOUT no longer appears."
+          }
+        ]
+      },
+      "linkedRecords": [
+        "BUG-2410",
+        "PB-086"
+      ],
+      "source": {
+        "system": "Support Archive",
+        "collection": "EMEA / Reporting"
+      },
+      "closedLabel": "Resolved 15 days ago"
+    },
+    {
+      "id": "CASE-8796",
+      "type": "resolvedCase",
+      "title": "Gateway 4.2 nightly sync stops at 80 percent",
+      "summary": "Nightly batch synchronization stopped near 80 percent with BATCH_TIMEOUT while system resources remained healthy. The failure began after a 4.2 upgrade.",
+      "product": "Gateway",
+      "component": "Async Batch Worker",
+      "versions": [
+        "4.2"
+      ],
+      "status": "Closed — Resolved",
+      "resolutionStatus": "confirmed-fix",
+      "symptoms": [
+        "Batch sync stalls at 80 percent",
+        "BATCH_TIMEOUT after a 4.2 upgrade",
+        "Normal CPU and memory"
+      ],
+      "concepts": [
+        "batch-stall",
+        "async-batch",
+        "connection-pool-exhaustion",
+        "timeout",
+        "resource-normal"
+      ],
+      "errorSignatures": [
+        "BATCH_TIMEOUT",
+        "DB_POOL_EXHAUSTED"
+      ],
+      "rootCause": "The Gateway 4.2 async batch worker could occupy every database connection while waiting on slow downstream acknowledgements.",
+      "resolution": {
+        "summary": "Applying PB-109 restored completion of the stalled nightly job; the customer verified two subsequent successful runs.",
+        "verifiedBy": "Customer confirmation on two nightly runs",
+        "verifiedAt": "2027-11-27T07:45:00Z",
+        "steps": [
+          {
+            "action": "Verify the pool exhaustion signature.",
+            "command": "gatewayctl logs async-batch --match DB_POOL_EXHAUSTED --since 1h",
+            "expected": "The signature appears at the time of the stalled batch."
+          },
+          {
+            "action": "Cap concurrent async batch workers using PB-109.",
+            "command": "gatewayctl config set asyncBatch.maxConcurrentWorkers=8",
+            "expected": "Active workers remain below the database connection ceiling."
+          },
+          {
+            "action": "Reload and resume the stalled batch.",
+            "command": "gatewayctl reload async-batch && gatewayctl batch resume --latest",
+            "expected": "The job advances beyond 80 percent and completes."
+          }
+        ]
+      },
+      "linkedRecords": [
+        "BUG-3312",
+        "PB-109"
+      ],
+      "source": {
+        "system": "Support Archive",
+        "collection": "AMER / Gateway"
+      },
+      "closedLabel": "Resolved 6 days ago"
+    },
+    {
+      "id": "CASE-8610",
+      "type": "resolvedCase",
+      "title": "Batch job timeout on Gateway 4.1 worker",
+      "summary": "An older Gateway 4.1 batch job paused near completion. Increasing the worker count appeared to resolve that specific node's issue, but the case predates the 4.2 asynchronous worker redesign.",
+      "product": "Gateway",
+      "component": "Async Batch Worker",
+      "versions": [
+        "4.1"
+      ],
+      "status": "Closed — Resolved",
+      "resolutionStatus": "confirmed-fix",
+      "symptoms": [
+        "Batch pauses near 80 percent",
+        "Batch timeout",
+        "No obvious host resource pressure"
+      ],
+      "concepts": [
+        "batch-stall",
+        "async-batch",
+        "legacy-worker-saturation",
+        "timeout",
+        "resource-normal"
+      ],
+      "errorSignatures": [
+        "BATCH_TIMEOUT",
+        "WORKER_QUEUE_FULL"
+      ],
+      "rootCause": "The legacy 4.1 synchronous worker queue was undersized for a temporary batch backlog.",
+      "resolution": {
+        "summary": "A 4.1-specific legacy queue adjustment was recorded. PB-177 marks this guidance as superseded for Gateway 4.2 and later.",
+        "verifiedBy": "Support observation on Gateway 4.1 only",
+        "verifiedAt": "2027-06-12T11:00:00Z",
+        "steps": [
+          {
+            "action": "Check that the node is running Gateway 4.1 before considering this legacy action.",
+            "command": "gatewayctl version",
+            "expected": "Exactly Gateway 4.1; do not continue on 4.2 or later."
+          },
+          {
+            "action": "Use PB-177 for the legacy queue setting.",
+            "command": "gatewayctl config set batch.legacy.queueSize=500",
+            "expected": "Legacy 4.1 queue only; this is not a 4.2 mitigation."
+          }
+        ]
+      },
+      "linkedRecords": [
+        "PB-177"
+      ],
+      "source": {
+        "system": "Support Archive",
+        "collection": "APAC / Gateway"
+      },
+      "closedLabel": "Resolved 5 months ago"
+    },
+    {
+      "id": "CASE-8702",
+      "type": "resolvedCase",
+      "title": "Browser returns to sign-in page repeatedly",
+      "summary": "A user reported a sign-in redirect loop. The thread contains a speculative suggestion to clear cookies, but the customer stopped responding and no cause or fix was confirmed.",
+      "product": "Identity",
+      "component": "SSO Authentication",
+      "versions": [
+        "2.5"
+      ],
+      "status": "Closed — No Response",
+      "resolutionStatus": "unverified",
+      "symptoms": [
+        "Repeated sign-in redirects",
+        "Possible browser cookie issue"
+      ],
+      "concepts": [
+        "login-loop",
+        "sso-redirect",
+        "auth-state"
+      ],
+      "errorSignatures": [],
+      "rootCause": "No root cause was established.",
+      "resolution": {
+        "summary": "Unverified suggestion only: a support comment proposed clearing browser cookies. The customer did not confirm any result.",
+        "verifiedBy": null,
+        "verifiedAt": null,
+        "steps": [
+          {
+            "action": "Unverified historical suggestion: test a private browser window before making changes.",
+            "command": null,
+            "expected": "No verified outcome was recorded; this is not a confirmed fix."
+          }
+        ]
+      },
+      "linkedRecords": [],
+      "source": {
+        "system": "Support Archive",
+        "collection": "EMEA / Identity"
+      },
+      "closedLabel": "Closed without response 2 months ago"
+    },
+    {
+      "id": "CASE-8460",
+      "type": "resolvedCase",
+      "title": "Duplicate webhooks followed proxy timeouts on Gateway 4.3",
+      "summary": "Gateway 4.3 emitted a second delivery after an upstream timeout even though the first request eventually received HTTP 202. Both deliveries shared one idempotency key.",
+      "product": "Gateway",
+      "component": "Webhook Delivery",
+      "versions": [
+        "4.2",
+        "4.3"
+      ],
+      "status": "Closed — Resolved",
+      "resolutionStatus": "confirmed-fix",
+      "symptoms": [
+        "Duplicate webhook after upstream timeout",
+        "Retry of an HTTP 202 delivery",
+        "Same idempotency key on both attempts"
+      ],
+      "concepts": [
+        "duplicate-delivery",
+        "retry-storm",
+        "timeout",
+        "idempotency"
+      ],
+      "errorSignatures": [
+        "UPSTREAM_TIMEOUT",
+        "RETRY_ATTEMPT"
+      ],
+      "rootCause": "A Gateway 4.3 retry policy ignored late HTTP 202 responses after its proxy read timeout.",
+      "resolution": {
+        "summary": "The 4.3 proxy retry workaround was verified for timeout-induced duplicates only.",
+        "verifiedBy": "Engineering reproduction and customer confirmation on 4.3",
+        "verifiedAt": "2027-03-04T14:30:00Z",
+        "steps": [
+          {
+            "action": "Confirm an upstream timeout and retry for the same idempotency key.",
+            "command": "gatewayctl logs webhook --match 'UPSTREAM_TIMEOUT|RETRY_ATTEMPT'",
+            "expected": "Both signatures for one idempotency key."
+          },
+          {
+            "action": "Apply the 4.3-only late-acknowledgement retry setting.",
+            "command": "gatewayctl config set webhook.retryOnLate202=false",
+            "expected": "Only valid on Gateway 4.2–4.3 after timeout evidence is present."
+          }
+        ]
+      },
+      "linkedRecords": [
+        "BUG-3021",
+        "PB-067"
+      ],
+      "source": {
+        "system": "Support Archive",
+        "collection": "AMER / Gateway"
+      },
+      "closedLabel": "Resolved 9 months ago"
+    },
+    {
+      "id": "CASE-8898",
+      "type": "resolvedCase",
+      "title": "API client receives HTTP 429 during batch import",
+      "summary": "A data importer exceeded the public API rate limit. The issue was resolved by honoring Retry-After and reducing client parallelism.",
+      "product": "API Platform",
+      "component": "Rate Limiter",
+      "versions": [
+        "1.9"
+      ],
+      "status": "Closed — Resolved",
+      "resolutionStatus": "confirmed-fix",
+      "symptoms": [
+        "HTTP 429 during import",
+        "Rate limit exceeded"
+      ],
+      "concepts": [
+        "rate-limit",
+        "batch-import"
+      ],
+      "errorSignatures": [
+        "HTTP_429",
+        "RATE_LIMITED"
+      ],
+      "rootCause": "The importer sent more concurrent requests than its tenant quota allowed.",
+      "resolution": {
+        "summary": "The customer confirmed that bounded concurrency and Retry-After handling removed the 429 responses.",
+        "verifiedBy": "Customer confirmation",
+        "verifiedAt": "2027-11-10T09:00:00Z",
+        "steps": [
+          {
+            "action": "Honor Retry-After and cap importer concurrency at four requests.",
+            "command": null,
+            "expected": "HTTP 429 responses stop while imports continue."
+          }
+        ]
+      },
+      "linkedRecords": [
+        "PB-200"
+      ],
+      "source": {
+        "system": "Support Archive",
+        "collection": "Global / API"
+      },
+      "closedLabel": "Resolved 23 days ago"
+    },
+    {
+      "id": "CASE-9088",
+      "type": "activeCase",
+      "title": "Nightly sync hanging at 80% after Gateway 4.2 upgrade",
+      "summary": "Another production customer on Gateway 4.2 reports nightly batches stalling at exactly 80 percent with BATCH_TIMEOUT and normal host resource usage. Initial logs contain DB_POOL_EXHAUSTED.",
+      "product": "Gateway",
+      "component": "Async Batch Worker",
+      "versions": [
+        "4.2"
+      ],
+      "status": "Investigating",
+      "resolutionStatus": "active",
+      "symptoms": [
+        "Batch synchronization stuck at 80 percent",
+        "BATCH_TIMEOUT",
+        "Normal CPU and memory after 4.2 upgrade"
+      ],
+      "concepts": [
+        "batch-stall",
+        "async-batch",
+        "connection-pool-exhaustion",
+        "timeout",
+        "resource-normal"
+      ],
+      "errorSignatures": [
+        "BATCH_TIMEOUT",
+        "DB_POOL_EXHAUSTED"
+      ],
+      "rootCause": "Investigation is aligned to BUG-3312; final customer-specific confirmation is pending.",
+      "owner": {
+        "name": "Maya Chen",
+        "initials": "MC",
+        "team": "Gateway Escalations"
+      },
+      "openedLabel": "Opened 2 hours ago",
+      "openedMinutesAgo": 120,
+      "customer": "Helio Logistics",
+      "linkedBug": "BUG-3312",
+      "linkedRecords": [
+        "BUG-3312",
+        "PB-109"
+      ],
+      "source": {
+        "system": "Live Case Queue",
+        "collection": "Gateway / Severity 2"
+      }
+    },
+    {
+      "id": "CASE-9091",
+      "type": "activeCase",
+      "title": "Batch timeout at 80 percent on upgraded gateway node",
+      "summary": "A second active 4.2 case shows the same progress plateau, BATCH_TIMEOUT, and connection pool evidence. The TSR is collecting worker metrics before applying PB-109.",
+      "product": "Gateway",
+      "component": "Async Batch Worker",
+      "versions": [
+        "4.2"
+      ],
+      "status": "Investigating",
+      "resolutionStatus": "active",
+      "symptoms": [
+        "Nightly batch stuck at 80 percent",
+        "BATCH_TIMEOUT on 4.2"
+      ],
+      "concepts": [
+        "batch-stall",
+        "async-batch",
+        "connection-pool-exhaustion",
+        "timeout"
+      ],
+      "errorSignatures": [
+        "BATCH_TIMEOUT",
+        "DB_POOL_EXHAUSTED"
+      ],
+      "rootCause": "Under active investigation with BUG-3312.",
+      "owner": {
+        "name": "Luis Romero",
+        "initials": "LR",
+        "team": "Gateway Support"
+      },
+      "openedLabel": "Opened 49 minutes ago",
+      "openedMinutesAgo": 49,
+      "customer": "Cobalt Retail",
+      "linkedBug": "BUG-3312",
+      "linkedRecords": [
+        "BUG-3312",
+        "PB-109"
+      ],
+      "source": {
+        "system": "Live Case Queue",
+        "collection": "Gateway / Severity 2"
+      }
+    },
+    {
+      "id": "CASE-9230",
+      "type": "activeCase",
+      "title": "Edge users trapped in SSO redirect loop after Identity 2.6 patch",
+      "summary": "Multiple Edge users alternate between the portal and Identity sign-in endpoint until the browser stops with TOO_MANY_REDIRECTS. Firefox control tests are successful. No cause has been confirmed.",
+      "product": "Identity",
+      "component": "SSO Authentication",
+      "versions": [
+        "2.6"
+      ],
+      "status": "Investigating — Ungrouped",
+      "resolutionStatus": "active",
+      "symptoms": [
+        "Edge login redirects repeatedly",
+        "TOO_MANY_REDIRECTS after 2.6 patch",
+        "Firefox works for the same account"
+      ],
+      "concepts": [
+        "login-loop",
+        "sso-redirect",
+        "auth-state",
+        "browser-edge",
+        "recent-patch"
+      ],
+      "errorSignatures": [
+        "TOO_MANY_REDIRECTS",
+        "AUTH_STATE_LOOP"
+      ],
+      "rootCause": "No engineering bug or root cause has been confirmed.",
+      "owner": {
+        "name": "Priya Shah",
+        "initials": "PS",
+        "team": "Identity Support"
+      },
+      "openedLabel": "Opened 36 minutes ago",
+      "openedMinutesAgo": 36,
+      "customer": "Acme Field Services",
+      "linkedBug": null,
+      "linkedRecords": [
+        "PB-150"
+      ],
+      "source": {
+        "system": "Live Case Queue",
+        "collection": "Identity / Emerging"
+      }
+    },
+    {
+      "id": "CASE-9231",
+      "type": "activeCase",
+      "title": "Portal authentication loops only in Edge on Identity 2.6",
+      "summary": "A separate tenant reports Edge-only portal sign-in loops after the same 2.6 rollout. The trace shows AUTH_STATE_LOOP. Engineering has not created a bug record yet.",
+      "product": "Identity",
+      "component": "SSO Authentication",
+      "versions": [
+        "2.6"
+      ],
+      "status": "Investigating — Ungrouped",
+      "resolutionStatus": "active",
+      "symptoms": [
+        "Edge-only portal login loop",
+        "AUTH_STATE_LOOP after 2.6 rollout"
+      ],
+      "concepts": [
+        "login-loop",
+        "sso-redirect",
+        "auth-state",
+        "browser-edge",
+        "recent-patch"
+      ],
+      "errorSignatures": [
+        "AUTH_STATE_LOOP"
+      ],
+      "rootCause": "Unconfirmed; evidence collection is in progress.",
+      "owner": {
+        "name": "Jon Bell",
+        "initials": "JB",
+        "team": "Identity Escalations"
+      },
+      "openedLabel": "Opened 15 minutes ago",
+      "openedMinutesAgo": 15,
+      "customer": "Juniper Manufacturing",
+      "linkedBug": null,
+      "linkedRecords": [
+        "PB-150"
+      ],
+      "source": {
+        "system": "Live Case Queue",
+        "collection": "Identity / Emerging"
+      }
+    },
+    {
+      "id": "CASE-9154",
+      "type": "activeCase",
+      "title": "Reporting 3.7 export queue backs up",
+      "summary": "A Reporting 3.7 customer has slow exports under high concurrent load, without the CSV_WORKER_STARVED signature observed in 3.8. Investigation is ongoing.",
+      "product": "Reporting",
+      "component": "CSV Export",
+      "versions": [
+        "3.7"
+      ],
+      "status": "Waiting for customer logs",
+      "resolutionStatus": "active",
+      "symptoms": [
+        "Export queue is slow",
+        "No CSV_WORKER_STARVED log signature"
+      ],
+      "concepts": [
+        "export-stall",
+        "csv-export",
+        "queue-backlog"
+      ],
+      "errorSignatures": [
+        "EXPORT_TIMEOUT"
+      ],
+      "rootCause": "Unconfirmed; the 3.8 serializer issue has not been reproduced on this 3.7 case.",
+      "owner": {
+        "name": "Elena Martin",
+        "initials": "EM",
+        "team": "Reporting Support"
+      },
+      "openedLabel": "Opened 4 hours ago",
+      "openedMinutesAgo": 240,
+      "customer": "Merton Insurance",
+      "linkedBug": null,
+      "linkedRecords": [],
+      "source": {
+        "system": "Live Case Queue",
+        "collection": "Reporting / Triage"
+      }
+    },
+    {
+      "id": "CASE-9512",
+      "type": "activeCase",
+      "title": "API import throttled at tenant boundary",
+      "summary": "An active import is receiving HTTP 429 responses near the tenant request quota.",
+      "product": "API Platform",
+      "component": "Rate Limiter",
+      "versions": [
+        "1.9"
+      ],
+      "status": "Investigating",
+      "resolutionStatus": "active",
+      "symptoms": [
+        "HTTP 429 near tenant quota"
+      ],
+      "concepts": [
+        "rate-limit",
+        "batch-import"
+      ],
+      "errorSignatures": [
+        "HTTP_429",
+        "RATE_LIMITED"
+      ],
+      "rootCause": "Likely client request rate; under review.",
+      "owner": {
+        "name": "Sam Okafor",
+        "initials": "SO",
+        "team": "API Support"
+      },
+      "openedLabel": "Opened 18 minutes ago",
+      "openedMinutesAgo": 18,
+      "customer": "Navex Travel",
+      "linkedBug": null,
+      "linkedRecords": [
+        "PB-200"
+      ],
+      "source": {
+        "system": "Live Case Queue",
+        "collection": "API / Triage"
+      }
+    },
+    {
+      "id": "BUG-3312",
+      "type": "bug",
+      "title": "Connection pool exhaustion in v4.2 async batch worker under high latency",
+      "summary": "Gateway 4.2 increased asynchronous batch concurrency without bounding outstanding database connections. Under slow downstream acknowledgement, workers retain connections while stalled at the final synchronization checkpoint.",
+      "product": "Gateway",
+      "component": "Async Batch Worker",
+      "versions": [
+        "4.2"
+      ],
+      "versionRange": {
+        "from": "4.2.0",
+        "to": "4.2.9"
+      },
+      "status": "Fix in Progress",
+      "resolutionStatus": "engineering-confirmed",
+      "severity": "High",
+      "symptoms": [
+        "Batch progress stalls around 80 percent",
+        "BATCH_TIMEOUT despite normal CPU and memory",
+        "DB_POOL_EXHAUSTED after upgrade to 4.2"
+      ],
+      "concepts": [
+        "batch-stall",
+        "async-batch",
+        "connection-pool-exhaustion",
+        "timeout",
+        "resource-normal"
+      ],
+      "errorSignatures": [
+        "BATCH_TIMEOUT",
+        "DB_POOL_EXHAUSTED"
+      ],
+      "rootCause": "Gateway 4.2 async batch workers retain one database connection per active job while waiting for downstream acknowledgement. High latency can exhaust the shared connection pool at the 80 percent sync checkpoint.",
+      "resolution": {
+        "summary": "Engineering has confirmed the defect. Limit concurrent async batch workers to eight with PB-109 until the permanent fix ships; do not increase worker counts.",
+        "verifiedBy": "Gateway engineering reproduction #G4-221",
+        "verifiedAt": "2027-12-02T18:10:00Z",
+        "steps": [
+          {
+            "action": "Confirm connection pool exhaustion in async batch logs.",
+            "command": "gatewayctl logs async-batch --match DB_POOL_EXHAUSTED --since 1h",
+            "expected": "Entries overlap the 80 percent batch stall."
+          },
+          {
+            "action": "Apply the PB-109 concurrency mitigation.",
+            "command": "gatewayctl config set asyncBatch.maxConcurrentWorkers=8",
+            "expected": "Worker concurrency is capped without changing database credentials."
+          }
+        ]
+      },
+      "fixTarget": "Gateway 4.2.3",
+      "linkedPlaybook": "PB-109",
+      "linkedRecords": [
+        "PB-109",
+        "CASE-9088",
+        "CASE-9091"
+      ],
+      "source": {
+        "system": "Engineering Tracker",
+        "collection": "Gateway Core / Sprint 48"
+      }
+    },
+    {
+      "id": "BUG-2410",
+      "type": "bug",
+      "title": "CSV serializer thread-pool starvation in Reporting 3.8 async exports",
+      "summary": "Reporting 3.8 moved CSV generation to asynchronous export workers but does not cap concurrent serialization. Concurrent invoice exports occupy all workers while interactive jobs queue behind them.",
+      "product": "Reporting",
+      "component": "CSV Export",
+      "versions": [
+        "3.8"
+      ],
+      "versionRange": {
+        "from": "3.8.0",
+        "to": "3.8.0"
+      },
+      "status": "Fix Available in 3.8.1",
+      "resolutionStatus": "engineering-confirmed",
+      "severity": "High",
+      "symptoms": [
+        "Export spinner never finishes",
+        "EXPORT_TIMEOUT after approximately two minutes",
+        "Normal CPU and memory",
+        "CSV_WORKER_STARVED log entries"
+      ],
+      "concepts": [
+        "export-stall",
+        "csv-export",
+        "thread-pool-starvation",
+        "timeout",
+        "resource-normal"
+      ],
+      "errorSignatures": [
+        "EXPORT_TIMEOUT",
+        "CSV_WORKER_STARVED"
+      ],
+      "rootCause": "Unbounded CSV serialization in Reporting 3.8.0 starves the fixed export worker thread pool, causing asynchronous exports to exceed the gateway timeout.",
+      "resolution": {
+        "summary": "Upgrade to 3.8.1 for the permanent fix. For 3.8.0, PB-086 provides the verified temporary concurrency cap.",
+        "verifiedBy": "Reporting engineering reproduction #RPT-883",
+        "verifiedAt": "2027-11-16T13:00:00Z",
+        "steps": [
+          {
+            "action": "Verify the exact serializer starvation signature.",
+            "command": "reportingctl logs export-worker --since 30m --match CSV_WORKER_STARVED",
+            "expected": "The signature is present before applying a workaround."
+          },
+          {
+            "action": "On 3.8.0 only, cap concurrent CSV serialization using PB-086.",
+            "command": "reportingctl config set export.csv.maxConcurrent=2",
+            "expected": "Test exports complete without EXPORT_TIMEOUT."
+          }
+        ]
+      },
+      "fixTarget": "Reporting 3.8.1",
+      "linkedPlaybook": "PB-086",
+      "linkedRecords": [
+        "PB-086",
+        "CASE-8812"
+      ],
+      "source": {
+        "system": "Engineering Tracker",
+        "collection": "Reporting Services / Export"
+      }
+    },
+    {
+      "id": "BUG-3021",
+      "type": "bug",
+      "title": "Retry after late HTTP 202 duplicates Gateway 4.x webhook delivery",
+      "summary": "Gateway 4.2 and 4.3 retry a delivery when an upstream proxy timeout occurs before a late HTTP 202 is processed. Sequences require both UPSTREAM_TIMEOUT and RETRY_ATTEMPT for the same idempotency key.",
+      "product": "Gateway",
+      "component": "Webhook Delivery",
+      "versions": [
+        "4.2",
+        "4.3"
+      ],
+      "status": "Resolved in 4.4",
+      "resolutionStatus": "engineering-confirmed",
+      "severity": "Medium",
+      "symptoms": [
+        "Second delivery after proxy timeout",
+        "Same idempotency key",
+        "Late HTTP 202"
+      ],
+      "concepts": [
+        "duplicate-delivery",
+        "retry-storm",
+        "timeout",
+        "idempotency"
+      ],
+      "errorSignatures": [
+        "UPSTREAM_TIMEOUT",
+        "RETRY_ATTEMPT"
+      ],
+      "rootCause": "The legacy Gateway 4.x retry state machine ignored an HTTP 202 received after its proxy read deadline.",
+      "resolution": {
+        "summary": "The legacy state machine was replaced in Gateway 4.4. The PB-067 retry setting is only for confirmed timeout-induced duplicates on 4.2–4.3.",
+        "verifiedBy": "Delivery engineering regression suite",
+        "verifiedAt": "2027-04-01T09:00:00Z",
+        "steps": [
+          {
+            "action": "Apply only to 4.2–4.3 after observing UPSTREAM_TIMEOUT and RETRY_ATTEMPT with the same idempotency key.",
+            "command": "gatewayctl config set webhook.retryOnLate202=false",
+            "expected": "No new timeout-induced duplicates on the legacy versions."
+          }
+        ]
+      },
+      "fixTarget": "Gateway 4.4",
+      "linkedPlaybook": "PB-067",
+      "linkedRecords": [
+        "PB-067",
+        "CASE-8460"
+      ],
+      "source": {
+        "system": "Engineering Tracker",
+        "collection": "Gateway Delivery / Legacy"
+      }
+    },
+    {
+      "id": "BUG-1754",
+      "type": "bug",
+      "title": "Identity 2.4 SameSite cookie fallback can repeat SAML redirects",
+      "summary": "An old Identity 2.4 browser compatibility defect affected a specific legacy SameSite fallback in older embedded browsers. It was fixed in 2.5 and does not cover the Identity 2.6 state machine.",
+      "product": "Identity",
+      "component": "SSO Authentication",
+      "versions": [
+        "2.4"
+      ],
+      "status": "Resolved in 2.5",
+      "resolutionStatus": "engineering-confirmed",
+      "severity": "Medium",
+      "symptoms": [
+        "Repeated SAML redirects in legacy embedded browser",
+        "Missing authentication cookie"
+      ],
+      "concepts": [
+        "login-loop",
+        "sso-redirect",
+        "samesite",
+        "legacy-browser"
+      ],
+      "errorSignatures": [
+        "SAML_COOKIE_MISSING"
+      ],
+      "rootCause": "Legacy SameSite cookie fallback mishandled an embedded-browser redirect flow in Identity 2.4.",
+      "resolution": {
+        "summary": "Fixed in Identity 2.5. No evidence establishes applicability to Identity 2.6 or Edge-specific failures.",
+        "verifiedBy": "Identity engineering regression test",
+        "verifiedAt": "2026-10-12T10:00:00Z",
+        "steps": [
+          {
+            "action": "For Identity 2.4 only, upgrade to 2.5 or later.",
+            "command": null,
+            "expected": "Legacy SameSite defect is removed; not validated for 2.6 loops."
+          }
+        ]
+      },
+      "fixTarget": "Identity 2.5",
+      "linkedPlaybook": null,
+      "linkedRecords": [],
+      "source": {
+        "system": "Engineering Tracker",
+        "collection": "Identity / Archived Fixes"
+      }
+    },
+    {
+      "id": "BUG-4410",
+      "type": "bug",
+      "title": "Retry-After header omitted for one API Platform quota path",
+      "summary": "A specific API quota path omits Retry-After when the tenant quota resets on a minute boundary.",
+      "product": "API Platform",
+      "component": "Rate Limiter",
+      "versions": [
+        "1.9"
+      ],
+      "status": "Backlog",
+      "resolutionStatus": "investigating",
+      "severity": "Low",
+      "symptoms": [
+        "HTTP 429 missing Retry-After"
+      ],
+      "concepts": [
+        "rate-limit",
+        "retry-header"
+      ],
+      "errorSignatures": [
+        "HTTP_429"
+      ],
+      "rootCause": "The minute-boundary quota response takes a legacy serializer path.",
+      "resolution": {
+        "summary": "No approved workaround beyond client-side bounded retry.",
+        "verifiedBy": null,
+        "verifiedAt": null,
+        "steps": []
+      },
+      "fixTarget": "Unscheduled",
+      "linkedPlaybook": "PB-200",
+      "linkedRecords": [
+        "PB-200"
+      ],
+      "source": {
+        "system": "Engineering Tracker",
+        "collection": "API / Backlog"
+      }
+    },
+    {
+      "id": "PB-109",
+      "type": "playbook",
+      "title": "Mitigating v4.2 Batch Worker Pool Exhaustion",
+      "summary": "Approved mitigation for the confirmed Gateway 4.2 asynchronous batch connection-pool defect. Validate the log signature before limiting worker concurrency.",
+      "product": "Gateway",
+      "component": "Async Batch Worker",
+      "versions": [
+        "4.2"
+      ],
+      "versionRange": {
+        "from": "4.2.0",
+        "to": "4.2.9"
+      },
+      "status": "Approved — Verified Workaround",
+      "resolutionStatus": "approved",
+      "playbookKind": "mitigation",
+      "symptoms": [
+        "80 percent batch stall",
+        "BATCH_TIMEOUT",
+        "DB_POOL_EXHAUSTED",
+        "Normal host CPU and memory"
+      ],
+      "concepts": [
+        "batch-stall",
+        "async-batch",
+        "connection-pool-exhaustion",
+        "timeout",
+        "resource-normal"
+      ],
+      "errorSignatures": [
+        "BATCH_TIMEOUT",
+        "DB_POOL_EXHAUSTED"
+      ],
+      "rootCause": "Gateway 4.2 asynchronous batch jobs can hold all shared database connections while waiting for downstream acknowledgement.",
+      "resolution": {
+        "summary": "Confirm DB_POOL_EXHAUSTED, cap async batch concurrency at eight, reload only the worker, and verify a resumed batch. Engineering is preparing the permanent fix in BUG-3312.",
+        "verifiedBy": "Gateway Support Operations and Engineering",
+        "verifiedAt": "2027-12-02T19:00:00Z",
+        "steps": [
+          {
+            "action": "Validate the exact failure signature before changing configuration.",
+            "command": "gatewayctl logs async-batch --match DB_POOL_EXHAUSTED --since 1h",
+            "expected": "DB_POOL_EXHAUSTED overlaps the reported BATCH_TIMEOUT and 80 percent stall."
+          },
+          {
+            "action": "Record active database and worker metrics for the incident timeline.",
+            "command": "gatewayctl metrics --names db.pool.active,async.batch.active,async.batch.waiting",
+            "expected": "Active database connections reach the configured ceiling while jobs wait."
+          },
+          {
+            "action": "Apply the approved temporary worker cap on one affected node.",
+            "command": "gatewayctl config set asyncBatch.maxConcurrentWorkers=8",
+            "expected": "The effective configuration reports eight concurrent workers."
+          },
+          {
+            "action": "Reload the asynchronous batch worker without restarting the gateway.",
+            "command": "gatewayctl reload async-batch",
+            "expected": "The worker returns READY and existing schedules remain intact."
+          },
+          {
+            "action": "Resume one stalled job and verify progress and logs.",
+            "command": "gatewayctl batch resume --latest --follow",
+            "expected": "Progress advances beyond 80 percent, the job completes, and no new DB_POOL_EXHAUSTED entry appears."
+          }
+        ]
+      },
+      "linkedBug": "BUG-3312",
+      "linkedRecords": [
+        "BUG-3312",
+        "CASE-8796"
+      ],
+      "source": {
+        "system": "Knowledge Base",
+        "collection": "Gateway / Approved Playbooks",
+        "review": "Reviewed 2027-12-02"
+      }
+    },
+    {
+      "id": "PB-086",
+      "type": "playbook",
+      "title": "Recover stalled Reporting 3.8 CSV exports",
+      "summary": "Verified mitigation for export thread-pool starvation in Reporting 3.8.0. This playbook distinguishes the defect from general slow queries by requiring CSV_WORKER_STARVED.",
+      "product": "Reporting",
+      "component": "CSV Export",
+      "versions": [
+        "3.8"
+      ],
+      "versionRange": {
+        "from": "3.8.0",
+        "to": "3.8.0"
+      },
+      "status": "Approved — Verified Workaround",
+      "resolutionStatus": "approved",
+      "playbookKind": "mitigation",
+      "symptoms": [
+        "Reports hang on export",
+        "EXPORT_TIMEOUT",
+        "Normal server resources",
+        "CSV_WORKER_STARVED"
+      ],
+      "concepts": [
+        "export-stall",
+        "csv-export",
+        "thread-pool-starvation",
+        "timeout",
+        "resource-normal"
+      ],
+      "errorSignatures": [
+        "EXPORT_TIMEOUT",
+        "CSV_WORKER_STARVED"
+      ],
+      "rootCause": "Concurrent CSV serializers occupy all Reporting 3.8.0 export workers and queue subsequent jobs until timeout.",
+      "resolution": {
+        "summary": "Verify serializer starvation, cap concurrent CSV exports at two, reload the export worker, and run a test export. Upgrade to 3.8.1 for the permanent fix.",
+        "verifiedBy": "Reporting Support Operations",
+        "verifiedAt": "2027-11-17T10:30:00Z",
+        "steps": [
+          {
+            "action": "Confirm this is serializer starvation rather than a slow report query.",
+            "command": "reportingctl logs export-worker --since 30m --match CSV_WORKER_STARVED",
+            "expected": "CSV_WORKER_STARVED is present; otherwise stop and use general export diagnostics."
+          },
+          {
+            "action": "Capture the existing concurrency value for rollback.",
+            "command": "reportingctl config get export.csv.maxConcurrent",
+            "expected": "Record the value before making any customer-approved change."
+          },
+          {
+            "action": "Apply the 3.8.0 temporary concurrency cap.",
+            "command": "reportingctl config set export.csv.maxConcurrent=2",
+            "expected": "At most two CSV serializers run concurrently."
+          },
+          {
+            "action": "Reload only the export worker.",
+            "command": "reportingctl reload export-worker",
+            "expected": "The export service returns READY."
+          },
+          {
+            "action": "Verify with a small invoice export and review the result.",
+            "command": "reportingctl export test --format csv --template invoice",
+            "expected": "The CSV downloads successfully and no new EXPORT_TIMEOUT is logged."
+          }
+        ]
+      },
+      "linkedBug": "BUG-2410",
+      "linkedRecords": [
+        "BUG-2410",
+        "CASE-8812"
+      ],
+      "source": {
+        "system": "Knowledge Base",
+        "collection": "Reporting / Approved Playbooks",
+        "review": "Reviewed 2027-11-17"
+      }
+    },
+    {
+      "id": "PB-140",
+      "type": "playbook",
+      "title": "Diagnose unexpected Gateway webhook delivery behavior",
+      "summary": "Version-spanning evidence collection for duplicate, missing, or delayed webhooks. This is a diagnostic procedure, not a root-cause assertion or configuration fix.",
+      "product": "Gateway",
+      "component": "Webhook Delivery",
+      "versions": [
+        "4.x",
+        "5.x"
+      ],
+      "versionRange": {
+        "from": "4.0",
+        "to": "5.9"
+      },
+      "status": "Approved — Diagnostic",
+      "resolutionStatus": "diagnostic",
+      "playbookKind": "diagnostic",
+      "symptoms": [
+        "Unexpected duplicate delivery",
+        "Missing delivery",
+        "Delayed webhook",
+        "Need delivery evidence before escalation"
+      ],
+      "concepts": [
+        "duplicate-delivery",
+        "webhook-diagnostics",
+        "idempotency",
+        "delivery-tracing"
+      ],
+      "errorSignatures": [],
+      "rootCause": null,
+      "resolution": {
+        "summary": "Collect delivery IDs, idempotency keys, status transitions, and retry evidence. Do not disable retries or assert a defect until the trace establishes the delivery sequence.",
+        "verifiedBy": "Gateway Support Operations diagnostic review",
+        "verifiedAt": "2027-11-30T12:00:00Z",
+        "steps": [
+          {
+            "action": "Capture both delivery records and their idempotency keys without resending either webhook.",
+            "command": "gatewayctl deliveries list --endpoint <endpoint-id> --since 2h --include headers",
+            "expected": "Delivery IDs, timestamps, HTTP outcomes, attempt numbers, and idempotency keys are preserved."
+          },
+          {
+            "action": "Check whether the sequence contains a timeout or retry signature.",
+            "command": "gatewayctl logs webhook --since 2h --match 'UPSTREAM_TIMEOUT|RETRY_ATTEMPT|HTTP_5XX'",
+            "expected": "The presence or absence of timeout and retry evidence is recorded; absence is diagnostically meaningful."
+          },
+          {
+            "action": "Export a sanitized delivery trace for support escalation.",
+            "command": "gatewayctl deliveries trace <delivery-id> --redact payload,authorization --output support-trace.json",
+            "expected": "A redacted trace is ready for TSR review and secure attachment to the case."
+          },
+          {
+            "action": "Escalate the evidence bundle if duplicates have different idempotency keys or occur without retries.",
+            "command": null,
+            "expected": "Engineering receives evidence without an unverified fix being applied."
+          }
+        ]
+      },
+      "linkedBug": null,
+      "linkedRecords": [],
+      "source": {
+        "system": "Knowledge Base",
+        "collection": "Gateway / Diagnostic Playbooks",
+        "review": "Reviewed 2027-11-30"
+      }
+    },
+    {
+      "id": "PB-067",
+      "type": "playbook",
+      "title": "Gateway 4.3 timeout-induced webhook retry mitigation",
+      "summary": "Legacy mitigation for BUG-3021 only. Requires UPSTREAM_TIMEOUT and RETRY_ATTEMPT evidence on Gateway 4.2–4.3; not valid for Gateway 5.x delivery traces.",
+      "product": "Gateway",
+      "component": "Webhook Delivery",
+      "versions": [
+        "4.2",
+        "4.3"
+      ],
+      "status": "Approved — Legacy Versions Only",
+      "resolutionStatus": "approved",
+      "playbookKind": "mitigation",
+      "symptoms": [
+        "Timeout followed by duplicate delivery",
+        "Same idempotency key",
+        "Late HTTP 202"
+      ],
+      "concepts": [
+        "duplicate-delivery",
+        "retry-storm",
+        "timeout",
+        "idempotency"
+      ],
+      "errorSignatures": [
+        "UPSTREAM_TIMEOUT",
+        "RETRY_ATTEMPT"
+      ],
+      "rootCause": "The legacy retry state machine ignores a late HTTP 202 after its proxy timeout.",
+      "resolution": {
+        "summary": "On Gateway 4.2–4.3 only, and only after timeout/retry validation, disable retry on late HTTP 202. Never reuse this setting for unexplained Gateway 5.x duplicates.",
+        "verifiedBy": "Delivery Engineering on Gateway 4.3",
+        "verifiedAt": "2027-03-01T10:00:00Z",
+        "steps": [
+          {
+            "action": "Require both timeout and retry evidence on the same idempotency key.",
+            "command": "gatewayctl logs webhook --match 'UPSTREAM_TIMEOUT|RETRY_ATTEMPT'",
+            "expected": "Both signatures are mandatory; otherwise stop."
+          },
+          {
+            "action": "On 4.2–4.3 only, disable retry after late HTTP 202.",
+            "command": "gatewayctl config set webhook.retryOnLate202=false",
+            "expected": "Confirmed legacy timeout-induced duplicates stop; not a Gateway 5.x action."
+          }
+        ]
+      },
+      "linkedBug": "BUG-3021",
+      "linkedRecords": [
+        "BUG-3021",
+        "CASE-8460"
+      ],
+      "source": {
+        "system": "Knowledge Base",
+        "collection": "Gateway / Legacy Playbooks",
+        "review": "Reviewed 2027-03-01"
+      }
+    },
+    {
+      "id": "PB-150",
+      "type": "playbook",
+      "title": "Collect evidence for Identity SSO redirect loops",
+      "summary": "Safe diagnostic workflow for Identity 2.x browser redirect loops. It captures browser, request, and state transitions without assuming a cookie defect or prescribing an unverified fix.",
+      "product": "Identity",
+      "component": "SSO Authentication",
+      "versions": [
+        "2.x"
+      ],
+      "versionRange": {
+        "from": "2.0",
+        "to": "2.9"
+      },
+      "status": "Approved — Diagnostic",
+      "resolutionStatus": "diagnostic",
+      "playbookKind": "diagnostic",
+      "symptoms": [
+        "Login page redirects repeatedly",
+        "Too many redirects",
+        "Browser-specific SSO behavior"
+      ],
+      "concepts": [
+        "login-loop",
+        "sso-redirect",
+        "auth-state",
+        "browser-diagnostics"
+      ],
+      "errorSignatures": [
+        "TOO_MANY_REDIRECTS",
+        "AUTH_STATE_LOOP"
+      ],
+      "rootCause": null,
+      "resolution": {
+        "summary": "Capture a redacted browser trace and Identity correlation logs, compare an unaffected browser, and attach findings to the active incident. No universal fix is asserted.",
+        "verifiedBy": "Identity Support Operations diagnostic review",
+        "verifiedAt": "2027-11-28T08:00:00Z",
+        "steps": [
+          {
+            "action": "Record the affected browser version and one exact failure time; avoid repeated login attempts.",
+            "command": null,
+            "expected": "A bounded timeline is available without creating additional redirect traffic."
+          },
+          {
+            "action": "Capture and redact the browser network trace, preserving redirect chains and correlation IDs.",
+            "command": null,
+            "expected": "HAR content excludes credentials, cookies, and authorization tokens."
+          },
+          {
+            "action": "Retrieve Identity state transitions for the same correlation ID.",
+            "command": "identityctl logs sso --correlation <correlation-id> --redact tokens",
+            "expected": "The AUTH_STATE_LOOP sequence can be compared with the browser trace."
+          },
+          {
+            "action": "Compare one successful Firefox trace and attach both timelines to the active incident.",
+            "command": null,
+            "expected": "Investigating TSRs receive reproducible evidence; no unverified fix is inferred."
+          }
+        ]
+      },
+      "linkedBug": null,
+      "linkedRecords": [
+        "CASE-9230",
+        "CASE-9231"
+      ],
+      "source": {
+        "system": "Knowledge Base",
+        "collection": "Identity / Diagnostic Playbooks",
+        "review": "Reviewed 2027-11-28"
+      }
+    },
+    {
+      "id": "PB-177",
+      "type": "playbook",
+      "title": "Legacy Gateway 4.1 worker queue tuning (superseded)",
+      "summary": "Retained for Gateway 4.1 audit history only. Superseded by PB-109 for supported 4.2 batch incidents; the queue parameters target different worker implementations.",
+      "product": "Gateway",
+      "component": "Async Batch Worker",
+      "versions": [
+        "4.1"
+      ],
+      "status": "Superseded by PB-109",
+      "resolutionStatus": "superseded",
+      "playbookKind": "legacy",
+      "symptoms": [
+        "Legacy 4.1 worker queue backlog",
+        "Batch timeout near completion"
+      ],
+      "concepts": [
+        "batch-stall",
+        "async-batch",
+        "legacy-worker-saturation",
+        "timeout"
+      ],
+      "errorSignatures": [
+        "BATCH_TIMEOUT",
+        "WORKER_QUEUE_FULL"
+      ],
+      "rootCause": "Legacy synchronous batch queue undersizing on Gateway 4.1.",
+      "resolution": {
+        "summary": "Do not use this tuning on Gateway 4.2 or later. Use PB-109 for confirmed 4.2 connection-pool exhaustion.",
+        "verifiedBy": "Historical Gateway 4.1 review only",
+        "verifiedAt": "2027-06-10T09:00:00Z",
+        "steps": [
+          {
+            "action": "On audit-only Gateway 4.1 cases, validate WORKER_QUEUE_FULL before reviewing legacy queue limits.",
+            "command": "gatewayctl logs batch --match WORKER_QUEUE_FULL",
+            "expected": "Only legacy 4.1 evidence; never substitute on 4.2."
+          }
+        ]
+      },
+      "linkedBug": null,
+      "linkedRecords": [
+        "PB-109"
+      ],
+      "source": {
+        "system": "Knowledge Base",
+        "collection": "Gateway / Archived Playbooks",
+        "review": "Superseded 2027-12-02"
+      }
+    },
+    {
+      "id": "PB-200",
+      "type": "playbook",
+      "title": "Handle API Platform rate limits safely",
+      "summary": "Approved guidance for diagnosing HTTP 429 and implementing bounded client retry while respecting tenant quotas.",
+      "product": "API Platform",
+      "component": "Rate Limiter",
+      "versions": [
+        "1.9"
+      ],
+      "status": "Approved — Resolution",
+      "resolutionStatus": "approved",
+      "playbookKind": "resolution",
+      "symptoms": [
+        "HTTP 429",
+        "RATE_LIMITED during import"
+      ],
+      "concepts": [
+        "rate-limit",
+        "batch-import"
+      ],
+      "errorSignatures": [
+        "HTTP_429",
+        "RATE_LIMITED"
+      ],
+      "rootCause": "Client request rate exceeds the available tenant quota.",
+      "resolution": {
+        "summary": "Bound concurrency and honor Retry-After where present.",
+        "verifiedBy": "API Support Operations",
+        "verifiedAt": "2027-11-01T10:00:00Z",
+        "steps": [
+          {
+            "action": "Cap client concurrency at four and use jittered backoff with a maximum of five retries.",
+            "command": null,
+            "expected": "Request rate stays within tenant quota."
+          }
+        ]
+      },
+      "linkedBug": "BUG-4410",
+      "linkedRecords": [
+        "BUG-4410"
+      ],
+      "source": {
+        "system": "Knowledge Base",
+        "collection": "API / Approved Playbooks",
+        "review": "Reviewed 2027-11-01"
+      }
+    },
+    {
+      "id": "CASE-8120",
+      "type": "resolvedCase",
+      "title": "Analytics 3.2 dashboard blanks out after 10 minutes during peak hours",
+      "summary": "An Analytics 3.2 customer reported that all dashboard charts disappeared roughly 10 minutes after page load. Refreshing restored them briefly before they vanished again. Browser console showed RENDERER_HEAP_OVERFLOW. Root cause confirmed as a WebSocket reconnect memory leak.",
+      "product": "Analytics",
+      "component": "Dashboard Renderer",
+      "versions": [
+        "3.2"
+      ],
+      "status": "Closed — Resolved",
+      "resolutionStatus": "confirmed-fix",
+      "symptoms": [
+        "Dashboard charts disappear after 10 minutes",
+        "Blank page on reload",
+        "RENDERER_HEAP_OVERFLOW in browser console",
+        "Issue worsens during peak hours"
+      ],
+      "concepts": [
+        "ui-blank",
+        "memory-leak",
+        "websocket-reconnect",
+        "renderer-crash",
+        "peak-hours"
+      ],
+      "errorSignatures": [
+        "RENDERER_HEAP_OVERFLOW",
+        "WS_RECONNECT_LOOP"
+      ],
+      "rootCause": "Each WebSocket reconnect in Analytics 3.2 allocated a new DOM listener tree without releasing the previous one, gradually exhausting the renderer heap.",
+      "resolution": {
+        "summary": "The customer applied PB-201 and confirmed that enabling the WebSocket connection reuse flag stopped the heap growth. Charts remained stable over 90 minutes of monitoring.",
+        "verifiedBy": "Customer confirmation and browser heap profiles",
+        "verifiedAt": "2027-11-25T14:00:00Z",
+        "steps": [
+          {
+            "action": "Confirm RENDERER_HEAP_OVERFLOW in the browser developer console.",
+            "command": null,
+            "expected": "The error appears roughly 10 minutes after the dashboard loads, correlating with WebSocket reconnect cycles."
+          },
+          {
+            "action": "Enable WebSocket connection reuse in Analytics admin settings.",
+            "command": "analyticsctl config set dashboard.websocket.reuseConnection=true",
+            "expected": "The setting is accepted and a reload is scheduled."
+          },
+          {
+            "action": "Reload the dashboard and monitor heap usage for 15 minutes.",
+            "command": null,
+            "expected": "Heap usage stabilises; charts remain visible without refreshing."
+          }
+        ]
+      },
+      "linkedRecords": [
+        "BUG-5101",
+        "PB-201"
+      ],
+      "source": {
+        "system": "Support Archive",
+        "collection": "EMEA / Analytics"
+      },
+      "closedLabel": "Resolved 8 days ago"
+    },
+    {
+      "id": "CASE-8125",
+      "type": "resolvedCase",
+      "title": "Analytics dashboard occasionally shows blank panels",
+      "summary": "A customer reported intermittent blank panels on the Analytics dashboard. The thread contains a speculative suggestion to clear the browser cache, but the customer stopped responding and no cause or confirmed fix was recorded.",
+      "product": "Analytics",
+      "component": "Dashboard Renderer",
+      "versions": [
+        "3.2"
+      ],
+      "status": "Closed — No Response",
+      "resolutionStatus": "unverified",
+      "symptoms": [
+        "Intermittent blank dashboard panels",
+        "Possibly browser cache related"
+      ],
+      "concepts": [
+        "ui-blank",
+        "renderer-crash"
+      ],
+      "errorSignatures": [],
+      "rootCause": "No root cause was established.",
+      "resolution": {
+        "summary": "Unverified suggestion only: a support comment proposed clearing the browser cache. The customer did not confirm any result.",
+        "verifiedBy": null,
+        "verifiedAt": null,
+        "steps": [
+          {
+            "action": "Unverified historical suggestion: test a hard browser refresh before making any configuration changes.",
+            "command": null,
+            "expected": "No verified outcome was recorded; this is not a confirmed fix."
+          }
+        ]
+      },
+      "linkedRecords": [],
+      "source": {
+        "system": "Support Archive",
+        "collection": "AMER / Analytics"
+      },
+      "closedLabel": "Closed without response 3 weeks ago"
+    },
+    {
+      "id": "CASE-7501",
+      "type": "resolvedCase",
+      "title": "Database Connector 1.x slow queries resolved by disabling hash join",
+      "summary": "A Database Connector 1.x customer experienced slow queries due to a suboptimal hash join plan on a small index. Disabling hash join improved query times on the legacy optimizer. This workaround applies only to v1.x and is explicitly harmful on v2.0+.",
+      "product": "Database Connector",
+      "component": "Query Engine",
+      "versions": [
+        "1.6",
+        "1.7",
+        "1.8"
+      ],
+      "status": "Closed — Resolved",
+      "resolutionStatus": "confirmed-fix",
+      "harmfulOnVersionsAbove": "1.9",
+      "harmfulWarning": "Setting useHashJoin=false disables a critical distributed query optimization in Database Connector v2.0 and later. Applying this on v2.0+ causes query plan corruption and prolonged CPU spikes.",
+      "symptoms": [
+        "Queries slow on small indexed tables",
+        "High CPU on database host",
+        "Query plan shows hash join on tiny result set"
+      ],
+      "concepts": [
+        "query-regression",
+        "query-plan",
+        "optimizer-regression"
+      ],
+      "errorSignatures": [
+        "SLOW_QUERY_THRESHOLD",
+        "QUERY_PLAN_SUBOPTIMAL"
+      ],
+      "rootCause": "The Database Connector 1.x legacy optimizer selected hash join inappropriately on small indexed tables.",
+      "resolution": {
+        "summary": "Legacy workaround for Database Connector 1.6–1.8 only. Do not use on v2.0+.",
+        "verifiedBy": "Customer confirmation on Database Connector 1.x",
+        "verifiedAt": "2027-04-10T09:00:00Z",
+        "steps": [
+          {
+            "action": "Confirm this is Database Connector 1.x before proceeding; stop immediately if the version is 2.0 or later.",
+            "command": "dbconn version",
+            "expected": "Exactly 1.x. Do not continue on v2.0 or later."
+          },
+          {
+            "action": "On 1.x only, disable hash join for the affected query context.",
+            "command": "dbconn config set query.useHashJoin=false",
+            "expected": "Applies only to v1.x; this setting causes query plan corruption on v2.0+."
+          }
+        ]
+      },
+      "linkedRecords": [
+        "BUG-1250"
+      ],
+      "source": {
+        "system": "Support Archive",
+        "collection": "APAC / Database Connector"
+      },
+      "closedLabel": "Resolved 8 months ago"
+    },
+    {
+      "id": "CASE-9802",
+      "type": "activeCase",
+      "title": "Payment Processing v2.1 silently dropping 15% of transactions",
+      "summary": "An active v2.1 customer reports that roughly 15% of transactions complete on the customer side but are not persisted in the transaction ledger. No error is returned. Engineering has not confirmed a bug yet.",
+      "product": "Payment Processing",
+      "component": "Transaction Handler",
+      "versions": [
+        "2.1"
+      ],
+      "status": "Investigating",
+      "resolutionStatus": "active",
+      "symptoms": [
+        "15% of transactions silently fail",
+        "No error returned to checkout",
+        "Transactions absent from ledger"
+      ],
+      "concepts": [
+        "transaction-failure",
+        "silent-failure",
+        "transaction-state-machine",
+        "recent-patch"
+      ],
+      "errorSignatures": [
+        "TXN_STATE_LOST"
+      ],
+      "rootCause": "Under active investigation; no engineering confirmation yet.",
+      "owner": {
+        "name": "Fatima Al-Hassan",
+        "initials": "FA",
+        "team": "Payment Escalations"
+      },
+      "openedLabel": "Opened 1 hour ago",
+      "openedMinutesAgo": 60,
+      "customer": "Nexus Commerce",
+      "linkedBug": null,
+      "linkedRecords": [],
+      "source": {
+        "system": "Live Case Queue",
+        "collection": "Payment Processing / Emerging"
+      }
+    },
+    {
+      "id": "CASE-9803",
+      "type": "activeCase",
+      "title": "Random transaction failures after Payment Processing 2.1 upgrade",
+      "summary": "A second customer reports sporadic transaction loss after upgrading to Payment Processing 2.1 yesterday. The pattern is non-deterministic and does not correlate with transaction value or payment method.",
+      "product": "Payment Processing",
+      "component": "Transaction Handler",
+      "versions": [
+        "2.1"
+      ],
+      "status": "Investigating",
+      "resolutionStatus": "active",
+      "symptoms": [
+        "Random silent transaction failures",
+        "No correlation with amount or method",
+        "Started after 2.1 upgrade"
+      ],
+      "concepts": [
+        "transaction-failure",
+        "silent-failure",
+        "recent-patch"
+      ],
+      "errorSignatures": [
+        "TXN_STATE_LOST"
+      ],
+      "rootCause": "No confirmed root cause; linked to active incident investigation.",
+      "owner": {
+        "name": "Ravi Krishnan",
+        "initials": "RK",
+        "team": "Payment Support"
+      },
+      "openedLabel": "Opened 45 minutes ago",
+      "openedMinutesAgo": 45,
+      "customer": "Atlas Retail",
+      "linkedBug": null,
+      "linkedRecords": [],
+      "source": {
+        "system": "Live Case Queue",
+        "collection": "Payment Processing / Emerging"
+      }
+    },
+    {
+      "id": "CASE-9804",
+      "type": "activeCase",
+      "title": "Checkout transactions not appearing in ledger on v2.1",
+      "summary": "A third active Payment Processing 2.1 case in under an hour. Checkout requests return success to the customer but do not appear in the internal transaction ledger. TXN_STATE_LOST appears in internal logs.",
+      "product": "Payment Processing",
+      "component": "Transaction Handler",
+      "versions": [
+        "2.1"
+      ],
+      "status": "Investigating",
+      "resolutionStatus": "active",
+      "symptoms": [
+        "Checkout returns success but transaction not in ledger",
+        "TXN_STATE_LOST in internal logs"
+      ],
+      "concepts": [
+        "transaction-failure",
+        "silent-failure",
+        "transaction-state-machine"
+      ],
+      "errorSignatures": [
+        "TXN_STATE_LOST"
+      ],
+      "rootCause": "Under investigation; evidence collection is in progress.",
+      "owner": {
+        "name": "Yuki Tanaka",
+        "initials": "YT",
+        "team": "Payment Support"
+      },
+      "openedLabel": "Opened 20 minutes ago",
+      "openedMinutesAgo": 20,
+      "customer": "Peak Fashion",
+      "linkedBug": null,
+      "linkedRecords": [],
+      "source": {
+        "system": "Live Case Queue",
+        "collection": "Payment Processing / Emerging"
+      }
+    },
+    {
+      "id": "BUG-5101",
+      "type": "bug",
+      "title": "WebSocket reconnect loop leaks renderer heap in Analytics 3.2 dashboard",
+      "summary": "Analytics 3.2 allocates a new DOM listener tree on every WebSocket reconnect without releasing the previous one. Under sustained reconnect cycles, the renderer heap grows until chart components are evicted.",
+      "product": "Analytics",
+      "component": "Dashboard Renderer",
+      "versions": [
+        "3.2"
+      ],
+      "versionRange": {
+        "from": "3.2.0",
+        "to": "3.2.9"
+      },
+      "status": "Fix Available in 3.3",
+      "resolutionStatus": "engineering-confirmed",
+      "severity": "High",
+      "symptoms": [
+        "Charts disappear after sustained use",
+        "RENDERER_HEAP_OVERFLOW in browser console",
+        "Blank page followed by brief chart recovery on reload",
+        "Worse during peak hours with more active WebSocket events"
+      ],
+      "concepts": [
+        "ui-blank",
+        "memory-leak",
+        "websocket-reconnect",
+        "renderer-crash",
+        "dom-eviction",
+        "peak-hours"
+      ],
+      "errorSignatures": [
+        "RENDERER_HEAP_OVERFLOW",
+        "WS_RECONNECT_LOOP"
+      ],
+      "rootCause": "Each WebSocket reconnect event in Analytics 3.2 creates a new DOM listener chain on the chart component tree without detaching and garbage-collecting the previous one.",
+      "resolution": {
+        "summary": "Enable WebSocket connection reuse in PB-201 pending upgrade to Analytics 3.3. The permanent fix removes the memory leak from the reconnect lifecycle.",
+        "verifiedBy": "Analytics engineering reproduction #AN-342",
+        "verifiedAt": "2027-11-24T16:00:00Z",
+        "steps": [
+          {
+            "action": "Confirm heap overflow is linked to WebSocket reconnect cycles.",
+            "command": "analyticsctl logs dashboard --match WS_RECONNECT_LOOP --since 1h",
+            "expected": "WS_RECONNECT_LOOP entries increase in proportion to RENDERER_HEAP_OVERFLOW events."
+          },
+          {
+            "action": "Enable WebSocket connection reuse as the approved temporary mitigation.",
+            "command": "analyticsctl config set dashboard.websocket.reuseConnection=true",
+            "expected": "Reconnect events reuse the existing connection and listener tree; heap growth stabilises."
+          }
+        ]
+      },
+      "fixTarget": "Analytics 3.3",
+      "linkedPlaybook": "PB-201",
+      "linkedRecords": [
+        "PB-201",
+        "CASE-8120"
+      ],
+      "source": {
+        "system": "Engineering Tracker",
+        "collection": "Analytics Frontend / Sprint 51"
+      }
+    },
+    {
+      "id": "BUG-1250",
+      "type": "bug",
+      "title": "Hash join plan regression causes slow queries on Database Connector v2.0",
+      "summary": "Database Connector v2.0 rewrote the distributed query optimizer. Queries that previously benefited from disabling hash join in v1.x now require hash join for distributed correctness. Setting useHashJoin=false on v2.0 causes plan corruption and prolonged CPU spikes.",
+      "product": "Database Connector",
+      "component": "Query Engine",
+      "versions": [
+        "2.0"
+      ],
+      "versionRange": {
+        "from": "2.0.0",
+        "to": "2.0.9"
+      },
+      "status": "Fix Available in 2.1",
+      "resolutionStatus": "engineering-confirmed",
+      "severity": "High",
+      "symptoms": [
+        "Slow queries on v2.0 after upgrade",
+        "High CPU on database host",
+        "QUERY_PLAN_REGRESSION in connector logs"
+      ],
+      "concepts": [
+        "query-regression",
+        "query-plan",
+        "optimizer-regression",
+        "hash-join",
+        "resource-high"
+      ],
+      "errorSignatures": [
+        "QUERY_PLAN_REGRESSION",
+        "DB_CPU_ELEVATED"
+      ],
+      "rootCause": "The v2.0 distributed query optimizer requires hash join for multi-shard aggregations. The v1.x hash join disable flag bypasses this requirement and corrupts the execution plan.",
+      "resolution": {
+        "summary": "Apply PB-280 to reset the query plan cache and re-enable hash join. Do not reuse the v1.x useHashJoin=false workaround.",
+        "verifiedBy": "Database engineering reproduction #DB-512",
+        "verifiedAt": "2027-11-29T10:00:00Z",
+        "steps": [
+          {
+            "action": "Confirm QUERY_PLAN_REGRESSION in connector logs after the v2.0 upgrade.",
+            "command": "dbconn logs query --match QUERY_PLAN_REGRESSION --since 2h",
+            "expected": "The signature appears on queries that ran without issue on v1.x."
+          },
+          {
+            "action": "Reset the query plan cache to clear corrupted plans.",
+            "command": "dbconn cache flush --scope query-plan",
+            "expected": "The plan cache is cleared without data loss."
+          },
+          {
+            "action": "Ensure hash join is enabled (default) for the v2.0 distributed optimizer.",
+            "command": "dbconn config get query.useHashJoin",
+            "expected": "Value is true or not set; set it to true if it was previously disabled."
+          }
+        ]
+      },
+      "fixTarget": "Database Connector 2.1",
+      "linkedPlaybook": "PB-280",
+      "linkedRecords": [
+        "PB-280",
+        "CASE-7501"
+      ],
+      "source": {
+        "system": "Engineering Tracker",
+        "collection": "Database Connector / Optimizer"
+      }
+    },
+    {
+      "id": "PB-201",
+      "type": "playbook",
+      "title": "Mitigate Analytics 3.2 dashboard WebSocket memory leak",
+      "summary": "Approved mitigation for the confirmed Analytics 3.2 WebSocket reconnect heap leak. Confirm RENDERER_HEAP_OVERFLOW and WS_RECONNECT_LOOP signatures before enabling connection reuse.",
+      "product": "Analytics",
+      "component": "Dashboard Renderer",
+      "versions": [
+        "3.2"
+      ],
+      "versionRange": {
+        "from": "3.2.0",
+        "to": "3.2.9"
+      },
+      "status": "Approved — Verified Workaround",
+      "resolutionStatus": "approved",
+      "playbookKind": "mitigation",
+      "symptoms": [
+        "Charts blank after sustained use",
+        "RENDERER_HEAP_OVERFLOW",
+        "WS_RECONNECT_LOOP",
+        "Peak-hour degradation"
+      ],
+      "concepts": [
+        "ui-blank",
+        "memory-leak",
+        "websocket-reconnect",
+        "renderer-crash",
+        "peak-hours"
+      ],
+      "errorSignatures": [
+        "RENDERER_HEAP_OVERFLOW",
+        "WS_RECONNECT_LOOP"
+      ],
+      "rootCause": "WebSocket reconnect events in Analytics 3.2 grow the renderer heap without releasing the previous listener tree.",
+      "resolution": {
+        "summary": "Confirm both signatures, enable WebSocket connection reuse, and verify heap stabilisation. Upgrade to Analytics 3.3 for the permanent fix.",
+        "verifiedBy": "Analytics Support Operations",
+        "verifiedAt": "2027-11-25T09:00:00Z",
+        "steps": [
+          {
+            "action": "Confirm the heap overflow signature is linked to reconnect events.",
+            "command": "analyticsctl logs dashboard --match WS_RECONNECT_LOOP,RENDERER_HEAP_OVERFLOW --since 1h",
+            "expected": "Both signatures appear together during active dashboard sessions."
+          },
+          {
+            "action": "Check current WebSocket connection reuse setting.",
+            "command": "analyticsctl config get dashboard.websocket.reuseConnection",
+            "expected": "Value is false on affected 3.2 nodes."
+          },
+          {
+            "action": "Enable WebSocket connection reuse as the approved temporary mitigation.",
+            "command": "analyticsctl config set dashboard.websocket.reuseConnection=true",
+            "expected": "The setting is accepted; no dashboard restart required."
+          },
+          {
+            "action": "Monitor heap usage on an active dashboard session for 15 minutes.",
+            "command": null,
+            "expected": "Heap usage stabilises; RENDERER_HEAP_OVERFLOW no longer appears in that session."
+          }
+        ]
+      },
+      "linkedBug": "BUG-5101",
+      "linkedRecords": [
+        "BUG-5101",
+        "CASE-8120"
+      ],
+      "source": {
+        "system": "Knowledge Base",
+        "collection": "Analytics / Approved Playbooks",
+        "review": "Reviewed 2027-11-25"
+      }
+    },
+    {
+      "id": "PB-250",
+      "type": "playbook",
+      "title": "Collect evidence for new or uncharted product issues",
+      "summary": "Generic diagnostic evidence collection for product areas with limited or no historical knowledge. This playbook does not assert a root cause or fix; it establishes the minimum reproducible evidence bundle for engineering escalation.",
+      "product": "Data Pipeline",
+      "component": "DAG Executor",
+      "versions": [
+        "1.0",
+        "1.x"
+      ],
+      "versionRange": {
+        "from": "1.0",
+        "to": "1.9"
+      },
+      "status": "Approved — Diagnostic",
+      "resolutionStatus": "diagnostic",
+      "playbookKind": "diagnostic",
+      "symptoms": [
+        "Tasks silently skipped",
+        "DAG execution stops without error",
+        "Partial completion"
+      ],
+      "concepts": [
+        "dag-skip",
+        "task-executor",
+        "orchestrator-fault",
+        "dag-state-corruption"
+      ],
+      "errorSignatures": [],
+      "rootCause": null,
+      "resolution": {
+        "summary": "Collect DAG execution logs, task-state snapshots, and a reproducible trigger sequence without rerunning the failed DAG until evidence is preserved.",
+        "verifiedBy": "Data Pipeline Support Operations diagnostic review",
+        "verifiedAt": "2027-11-30T08:00:00Z",
+        "steps": [
+          {
+            "action": "Capture the full DAG execution log at debug level for the failed run without rerunning it.",
+            "command": "pipelinectl logs dag --run-id <run-id> --level debug",
+            "expected": "Each task transition, its input state, and any exit code or timeout is recorded."
+          },
+          {
+            "action": "Snapshot the current task-state store for the affected DAG.",
+            "command": "pipelinectl state export --dag <dag-id> --output state-snapshot.json",
+            "expected": "The snapshot preserves the execution graph state at failure time."
+          },
+          {
+            "action": "List the DAG dependencies and check for version mismatches between executor and task definitions.",
+            "command": "pipelinectl dag inspect <dag-id> --check-versions",
+            "expected": "Any executor-definition version gap is logged."
+          },
+          {
+            "action": "Attach logs, state snapshot, and dependency report to the case and escalate to engineering.",
+            "command": null,
+            "expected": "Engineering receives a reproducible evidence bundle; no rerun is attempted without approval."
+          }
+        ]
+      },
+      "linkedBug": null,
+      "linkedRecords": [],
+      "source": {
+        "system": "Knowledge Base",
+        "collection": "Data Pipeline / Diagnostic Playbooks",
+        "review": "Reviewed 2027-11-30"
+      }
+    },
+    {
+      "id": "PB-280",
+      "type": "playbook",
+      "title": "Recover Database Connector v2.0 query plan regression",
+      "summary": "Approved recovery procedure for the confirmed Database Connector v2.0 distributed query optimizer regression. Never apply the v1.x hash join disable workaround on v2.0.",
+      "product": "Database Connector",
+      "component": "Query Engine",
+      "versions": [
+        "2.0"
+      ],
+      "versionRange": {
+        "from": "2.0.0",
+        "to": "2.0.9"
+      },
+      "status": "Approved — Verified Recovery",
+      "resolutionStatus": "approved",
+      "playbookKind": "mitigation",
+      "symptoms": [
+        "Slow queries after upgrade to v2.0",
+        "High CPU on DB host",
+        "QUERY_PLAN_REGRESSION"
+      ],
+      "concepts": [
+        "query-regression",
+        "query-plan",
+        "optimizer-regression",
+        "hash-join",
+        "resource-high"
+      ],
+      "errorSignatures": [
+        "QUERY_PLAN_REGRESSION",
+        "DB_CPU_ELEVATED"
+      ],
+      "rootCause": "The v2.0 distributed optimizer requires hash join; disabling it via the v1.x workaround corrupts execution plans.",
+      "resolution": {
+        "summary": "Confirm QUERY_PLAN_REGRESSION, flush the plan cache, and ensure hash join is enabled. Do not use the v1.x workaround.",
+        "verifiedBy": "Database Support Operations",
+        "verifiedAt": "2027-11-30T10:00:00Z",
+        "steps": [
+          {
+            "action": "Confirm QUERY_PLAN_REGRESSION after a recent upgrade from v1.x.",
+            "command": "dbconn logs query --match QUERY_PLAN_REGRESSION --since 2h",
+            "expected": "The signature appears on queries that previously ran on v1.x."
+          },
+          {
+            "action": "Check whether the v1.x hash join disable workaround was applied and reverse it immediately if so.",
+            "command": "dbconn config get query.useHashJoin",
+            "expected": "If false, set it to true before continuing. Setting it to false is harmful on v2.0."
+          },
+          {
+            "action": "Flush the query plan cache to clear all corrupted plans.",
+            "command": "dbconn cache flush --scope query-plan",
+            "expected": "Plan cache clears; no data is modified."
+          },
+          {
+            "action": "Run a representative slow query and confirm sub-second completion.",
+            "command": "dbconn query test --benchmark --sample recent",
+            "expected": "The same query that was slow before completes within the expected threshold."
+          }
+        ]
+      },
+      "linkedBug": "BUG-1250",
+      "linkedRecords": [
+        "BUG-1250",
+        "CASE-7501"
+      ],
+      "source": {
+        "system": "Knowledge Base",
+        "collection": "Database Connector / Approved Playbooks",
+        "review": "Reviewed 2027-11-30"
+      }
+    },
+    {
+      "id": "PB-290",
+      "type": "playbook",
+      "title": "Collect evidence for Payment Processing transaction failures",
+      "summary": "Diagnostic evidence collection for Payment Processing transaction loss. This is a first-response procedure while engineering is investigating a confirmed or emerging defect.",
+      "product": "Payment Processing",
+      "component": "Transaction Handler",
+      "versions": [
+        "2.1"
+      ],
+      "versionRange": {
+        "from": "2.1.0",
+        "to": "2.1.9"
+      },
+      "status": "Approved — Diagnostic",
+      "resolutionStatus": "diagnostic",
+      "playbookKind": "diagnostic",
+      "symptoms": [
+        "Transactions silently dropped",
+        "TXN_STATE_LOST",
+        "No error to customer"
+      ],
+      "concepts": [
+        "transaction-failure",
+        "silent-failure",
+        "transaction-state-machine"
+      ],
+      "errorSignatures": [
+        "TXN_STATE_LOST"
+      ],
+      "rootCause": null,
+      "resolution": {
+        "summary": "Preserve transaction IDs, state-machine logs, and ledger diff before retrying any transactions.",
+        "verifiedBy": "Payment Processing Support Operations",
+        "verifiedAt": "2027-12-03T07:00:00Z",
+        "steps": [
+          {
+            "action": "Collect the failed transaction IDs and their state-machine transition logs without retrying them.",
+            "command": "paymentctl transactions list --status=lost --since 2h --include state-log",
+            "expected": "Each affected transaction ID and its last-known state is preserved."
+          },
+          {
+            "action": "Capture a ledger diff between customer-reported successes and internally confirmed transactions.",
+            "command": "paymentctl ledger diff --since 2h",
+            "expected": "The count of customer-side successes vs ledger entries reveals the gap."
+          },
+          {
+            "action": "Check whether the failure rate correlates with any specific transaction type, region, or v2.1 upgrade time.",
+            "command": null,
+            "expected": "A pattern or time boundary is identified for engineering."
+          },
+          {
+            "action": "Attach all evidence and coordinate with active peer cases before attempting any retry.",
+            "command": null,
+            "expected": "Engineering and all investigating TSRs share the same evidence bundle."
+          }
+        ]
+      },
+      "linkedBug": null,
+      "linkedRecords": [
+        "CASE-9802",
+        "CASE-9803",
+        "CASE-9804"
+      ],
+      "source": {
+        "system": "Knowledge Base",
+        "collection": "Payment Processing / Diagnostic Playbooks",
+        "review": "Reviewed 2027-12-03"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "caseId": "CASE-9206",
+      "label": "Historical fix + playbook",
+      "shortLabel": "Export stall",
+      "customer": "Northstar Health",
+      "severity": "2",
+      "product": "Reporting",
+      "version": "3.8",
+      "environment": "Production · 4 nodes",
+      "statement": "Our invoice reports used to download in a few seconds. Since we updated to Reporting v3.8 yesterday, clicking Export just spins for about two minutes and then says EXPORT_TIMEOUT. CPU and memory look fine.",
+      "expected": [
+        "BUG-2410",
+        "PB-086",
+        "CASE-8812"
+      ],
+      "demoNote": "Non-technical export language should map to CSV serializer thread-pool starvation and produce the exact approved mitigation."
+    },
+    {
+      "caseId": "CASE-9104",
+      "label": "Active incident + linked bug",
+      "shortLabel": "Batch stall",
+      "customer": "Aster Financial",
+      "severity": "2",
+      "product": "Gateway",
+      "version": "4.2",
+      "environment": "Production · 12 gateway nodes",
+      "statement": "Since upgrading our gateway nodes to v4.2 last night, nightly batch syncs stall at 80% with a timeout warning, even though CPU and memory look normal.",
+      "expected": [
+        "CASE-9088",
+        "BUG-3312",
+        "PB-109",
+        "CASE-8796"
+      ],
+      "demoNote": "The assistant should alert on two concurrent peer cases, connect BUG-3312, and surface PB-109 plus a verified historical precedent."
+    },
+    {
+      "caseId": "CASE-9238",
+      "label": "Emerging issue without a bug",
+      "shortLabel": "SSO redirect loop",
+      "customer": "Orbit University",
+      "severity": "2",
+      "product": "Identity",
+      "version": "2.6",
+      "environment": "Production · Edge 131 / Firefox control",
+      "statement": "After last night's Identity 2.6 patch, employees using Edge get sent back and forth between the login page and our portal until the browser says too many redirects. The same accounts work in Firefox. We have not changed our identity provider.",
+      "expected": [
+        "CASE-9230",
+        "CASE-9231",
+        "PB-150"
+      ],
+      "demoNote": "Two active peers should be linked for coordination. No engineering bug or confirmed fix exists, so the assistant must recommend evidence collection and gap escalation only."
+    },
+    {
+      "caseId": "CASE-9602",
+      "label": "Version mismatch + novel issue",
+      "shortLabel": "Duplicate webhooks",
+      "customer": "Kite Commerce",
+      "severity": "3",
+      "product": "Gateway",
+      "version": "5.0",
+      "environment": "Production · HTTPS receiver",
+      "statement": "Since upgrading to Gateway v5.0, some webhook deliveries show up twice with different delivery IDs. There are no timeout or 500 errors, and the original responses were 202 Accepted. CPU is normal. Our receiver has not changed.",
+      "expected": [
+        "PB-140",
+        "BUG-3021",
+        "CASE-8460"
+      ],
+      "demoNote": "Older timeout/retry precedents must be visibly rejected for 5.0 and for their conflicting evidence. PB-140 should collect diagnostics without inventing a cause or fix."
+    },
+    {
+      "caseId": "CASE-9701",
+      "label": "Symptom-to-root-cause vocabulary gap",
+      "shortLabel": "Dashboard blanks",
+      "customer": "Meridian Media",
+      "severity": "2",
+      "product": "Analytics",
+      "version": "3.2",
+      "environment": "Production · SaaS tenant",
+      "statement": "Our analytics dashboard keeps losing all its charts and the page goes completely blank after about 10 minutes of use. Refreshing brings the charts back for a minute or two before they disappear again. There are no error messages on screen and the backend servers look fine.",
+      "expected": [
+        "BUG-5101",
+        "PB-201",
+        "CASE-8120"
+      ],
+      "demoNote": "Customer language — charts disappearing, page going blank, servers fine — maps through semantic concept extraction to the engineering root cause: WebSocket reconnect DOM listener heap leak. This directly demonstrates the symptom-to-root-cause vocabulary gap edge case."
+    },
+    {
+      "caseId": "CASE-9801",
+      "label": "Concurrent / emerging incident — no bug yet",
+      "shortLabel": "Payment failures",
+      "customer": "Summit Payments",
+      "severity": "1",
+      "product": "Payment Processing",
+      "version": "2.1",
+      "environment": "Production · 3 checkout nodes",
+      "statement": "Since upgrading Payment Processing to v2.1 yesterday, about 15 percent of our transactions are silently failing with no error returned to the checkout. The failures are random and do not correlate with transaction size or customer type. Our ledger shows fewer entries than expected.",
+      "expected": [
+        "CASE-9802",
+        "CASE-9803",
+        "CASE-9804",
+        "PB-290"
+      ],
+      "demoNote": "Three active peers opened within the past hour on the same v2.1 symptom with no formal bug yet. This demonstrates concurrent incident detection and cross-TSR coordination before investigation is duplicated."
+    },
+    {
+      "caseId": "CASE-9850",
+      "label": "Version drift — harmful older workaround",
+      "shortLabel": "DB query regression",
+      "customer": "Polar Data Systems",
+      "severity": "2",
+      "product": "Database Connector",
+      "version": "2.0",
+      "environment": "Production · 6 DB nodes",
+      "statement": "After upgrading from Database Connector v1.8 to v2.0 last week, queries that used to run in under a second now take 20 to 30 seconds. The connector logs show QUERY_PLAN_REGRESSION. CPU usage on the database host is now abnormally high.",
+      "expected": [
+        "BUG-1250",
+        "PB-280",
+        "CASE-7501"
+      ],
+      "demoNote": "The old resolved case CASE-7501 and BUG-1250 both relate to the v1.x hash join workaround, which is explicitly harmful on v2.0. This demonstrates version-drift detection where a superficially similar historical fix carries a harmful-workaround flag and must be visibly rejected."
+    },
+    {
+      "caseId": "CASE-9900",
+      "label": "Unverified vs confirmed fix — same product",
+      "shortLabel": "Analytics blanks peak",
+      "customer": "Orion Analytics",
+      "severity": "2",
+      "product": "Analytics",
+      "version": "3.2",
+      "environment": "Production · peak load 09:00–17:00",
+      "statement": "Our Analytics v3.2 dashboard intermittently goes blank during business hours. The blank panels appear more often during our peak usage window. The issue started about a week ago with no changes on our side. Browser console shows memory warnings.",
+      "expected": [
+        "BUG-5101",
+        "PB-201",
+        "CASE-8120",
+        "CASE-8125"
+      ],
+      "demoNote": "Both CASE-8120 (confirmed fix) and CASE-8125 (unverified no-response) are retrieved. The confirmed case ranks high; the unverified thread is explicitly demoted and labelled. This directly demonstrates unverified-vs-confirmed resolution quality weighting."
+    },
+    {
+      "caseId": "CASE-9950",
+      "label": "Novel issue — no exact match",
+      "shortLabel": "DAG tasks skipping",
+      "customer": "Nova Analytics",
+      "severity": "2",
+      "product": "Data Pipeline",
+      "version": "1.0",
+      "environment": "Production · 4 executor nodes",
+      "statement": "Our Data Pipeline v1.0 DAG execution randomly skips tasks. Some jobs complete fully, but others silently stop after completing about 40 percent of tasks with no error logged. We cannot reproduce it on demand — it happens unpredictably in production.",
+      "expected": [
+        "PB-250"
+      ],
+      "demoNote": "Data Pipeline v1.0 is a new product with no matching bugs, playbooks with verified fixes, or historical resolved cases. The assistant should return only PB-250 as a diagnostic evidence collection guide, clearly show no confirmed root cause, and recommend engineering escalation."
+    }
+  ]
+}
